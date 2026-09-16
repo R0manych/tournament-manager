@@ -720,6 +720,58 @@ public class TournamentFormatParser : ITournamentFormatParser
     private static bool IsAtLeast(string formatVersion, string minVersion) =>
         string.CompareOrdinal(formatVersion, minVersion) >= 0;
 
+    /// <summary>
+    /// Описывает фазу как источник посева для сетки: коды пулов и верхнюю границу
+    /// места. Такой фазой может быть <c>roundRobin</c> (группы A…) или <c>swiss</c>
+    /// (пулы A…). У швейцарки без блока <c>groups</c> пул один, и его размер на
+    /// уровне формата неизвестен — это и есть посадка «весь пул целиком»,
+    /// не привязанная к точному числу участников. Тогда <paramref name="maxRank"/>
+    /// равен null и верхней границы у <c>rank</c> нет.
+    /// </summary>
+    private static bool TryDescribeSeedingSource(
+        PhaseSpec phase, out HashSet<string> groupCodes, out int? maxRank,
+        out string? errorCode, out string? errorMessage)
+    {
+        groupCodes = new HashSet<string>(StringComparer.Ordinal);
+        maxRank = null;
+        errorCode = null;
+        errorMessage = null;
+
+        GroupsSpec? groups;
+        switch (phase)
+        {
+            case RoundRobinPhase rr:
+                groups = rr.Groups;
+                break;
+            // Отсечка отдаёт множества qualified/eliminated, а не упорядоченные
+            // места: адресовать её слотом (пул, место) нечем. Тот же критерий,
+            // что у 'take: ranks' в ValidateSwiss.
+            case SwissPhase { Qualification: not null } swQual:
+                errorCode = "ranks_unsupported_source";
+                errorMessage = $"Swiss phase '{swQual.Id}' runs in 'qualification' mode and has no determinate places; "
+                             + "a bracket slot needs a ranked place (use fixed 'rounds' instead)";
+                return false;
+            case SwissPhase sw:
+                groups = sw.Groups;
+                break;
+            default:
+                errorCode = "invalid_source_type";
+                errorMessage = $"Phase '{phase.Id}' must be of type roundRobin or swiss to be used as a seeding source";
+                return false;
+        }
+
+        groupCodes = Enumerable.Range(0, groups?.Count ?? 1)
+            .Select(i => ((char)('A' + i)).ToString())
+            .ToHashSet(StringComparer.Ordinal);
+        maxRank = groups?.Size;
+        return true;
+    }
+
+    private static string RankRangeMessage(int rank, int? maxRank, string phaseId) =>
+        maxRank.HasValue
+            ? $"rank={rank} is out of range [1..{maxRank.Value}] for phase '{phaseId}'"
+            : $"rank={rank} must be ≥ 1 for phase '{phaseId}'";
+
     // -------------------------------------------------------------------------
     // Semantic validation
     // -------------------------------------------------------------------------
@@ -915,14 +967,14 @@ public class TournamentFormatParser : ITournamentFormatParser
             errors.Add(new FormatError(P(path, "seeding.from"), "unknown_phase",
                 $"Phase '{phase.Seeding.From}' not found among phases declared before this one"));
         }
-        else if (sourcePhase is not RoundRobinPhase sourceRR)
+        else if (!TryDescribeSeedingSource(sourcePhase, out var groupCodes, out var maxRank,
+                     out var srcCode, out var srcMessage))
         {
-            errors.Add(new FormatError(P(path, "seeding.from"), "invalid_source_type",
-                $"Phase '{phase.Seeding.From}' must be of type roundRobin to be used as seeding source"));
+            errors.Add(new FormatError(P(path, "seeding.from"), srcCode!, srcMessage!));
         }
         else
         {
-            ValidateSlots(phase, idx, sourceRR, errors);
+            ValidateSlots(phase, idx, sourcePhase.Id, groupCodes, maxRank, errors);
         }
 
         if (IsPowerOfTwo(slotCount) && slotCount >= 2)
@@ -1129,24 +1181,20 @@ public class TournamentFormatParser : ITournamentFormatParser
                 continue;
             }
 
-            if (sourcePhase is not RoundRobinPhase sourceRR)
+            if (!TryDescribeSeedingSource(sourcePhase, out var validGroupCodes, out var maxRank,
+                    out var srcCode, out var srcMessage))
             {
-                errors.Add(new FormatError(P(slotPath, "source"), "invalid_source_type",
-                    $"Phase '{phaseId}' must be of type roundRobin to be used as a seeding source"));
+                errors.Add(new FormatError(P(slotPath, "source"), srcCode!, srcMessage!));
                 continue;
             }
 
-            var validGroupCodes = Enumerable.Range(0, sourceRR.Groups.Count)
-                .Select(j => ((char)('A' + j)).ToString())
-                .ToHashSet(StringComparer.Ordinal);
-
             if (!validGroupCodes.Contains(groupCode))
                 errors.Add(new FormatError(P(slotPath, "source"), "invalid_group_code",
-                    $"Group '{groupCode}' does not exist in phase '{sourceRR.Id}' (valid: {string.Join(", ", validGroupCodes)})"));
+                    $"Group '{groupCode}' does not exist in phase '{sourcePhase.Id}' (valid: {string.Join(", ", validGroupCodes)})"));
 
-            if (slot.Rank < 1 || slot.Rank > sourceRR.Groups.Size)
+            if (slot.Rank < 1 || (maxRank.HasValue && slot.Rank > maxRank.Value))
                 errors.Add(new FormatError(P(slotPath, "rank"), "rank_out_of_range",
-                    $"rank={slot.Rank} is out of range [1..{sourceRR.Groups.Size}] for phase '{sourceRR.Id}'"));
+                    RankRangeMessage(slot.Rank, maxRank, sourcePhase.Id)));
 
             var pair = (slot.Source, slot.Rank);
             if (!localPairs.Add(pair))
@@ -1159,12 +1207,10 @@ public class TournamentFormatParser : ITournamentFormatParser
     }
 
     private static void ValidateSlots(
-        SingleEliminationPhase phase, int idx, RoundRobinPhase sourceRR, List<FormatError> errors)
+        SingleEliminationPhase phase, int idx, string sourceId,
+        HashSet<string> validGroupCodes, int? maxRank, List<FormatError> errors)
     {
         var path = $"phases[{idx}]";
-        var validGroupCodes = Enumerable.Range(0, sourceRR.Groups.Count)
-            .Select(i => ((char)('A' + i)).ToString())
-            .ToHashSet(StringComparer.Ordinal);
 
         var usedPairs = new HashSet<(string source, int rank)>();
 
@@ -1187,11 +1233,11 @@ public class TournamentFormatParser : ITournamentFormatParser
 
             if (!validGroupCodes.Contains(parts[1]))
                 errors.Add(new FormatError(P(slotPath, "source"), "invalid_group_code",
-                    $"Group '{parts[1]}' does not exist in phase '{sourceRR.Id}' (valid: {string.Join(", ", validGroupCodes)})"));
+                    $"Group '{parts[1]}' does not exist in phase '{sourceId}' (valid: {string.Join(", ", validGroupCodes)})"));
 
-            if (slot.Rank < 1 || slot.Rank > sourceRR.Groups.Size)
+            if (slot.Rank < 1 || (maxRank.HasValue && slot.Rank > maxRank.Value))
                 errors.Add(new FormatError(P(slotPath, "rank"), "rank_out_of_range",
-                    $"rank={slot.Rank} is out of range [1..{sourceRR.Groups.Size}] for phase '{sourceRR.Id}' (groups.size={sourceRR.Groups.Size})"));
+                    RankRangeMessage(slot.Rank, maxRank, sourceId)));
 
             if (!usedPairs.Add((slot.Source, slot.Rank)))
                 errors.Add(new FormatError(slotPath, "duplicate_slot",

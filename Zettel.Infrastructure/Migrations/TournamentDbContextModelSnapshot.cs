@@ -179,12 +179,24 @@ namespace Zettel.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("HemagonId")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("HemagonUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("HemagonId")
+                        .IsUnique()
+                        .HasFilter("\"HemagonId\" IS NOT NULL");
 
                     b.ToTable("Fighters");
                 });
@@ -466,6 +478,14 @@ namespace Zettel.Infrastructure.Migrations
                     b.Property<string>("FormatYaml")
                         .HasColumnType("text");
 
+                    b.Property<string>("HemagonNominationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("HemagonTournamentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Location")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -495,7 +515,14 @@ namespace Zettel.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Tournaments");
+                    b.HasIndex("HemagonTournamentId", "HemagonNominationId")
+                        .IsUnique()
+                        .HasFilter("\"HemagonTournamentId\" IS NOT NULL");
+
+                    b.ToTable("Tournaments", t =>
+                        {
+                            t.HasCheckConstraint("CK_Tournament_HemagonPairComplete", "(\"HemagonTournamentId\" IS NULL) = (\"HemagonNominationId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Zettel.Domain.Entities.TournamentGroup", b =>

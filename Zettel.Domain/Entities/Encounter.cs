@@ -18,8 +18,7 @@ public class Encounter
     public Guid? WinnerParticipantId { get; set; }
     public Guid? PriorityParticipantId { get; set; }
 
-    // Серия занимает площадку целиком, от первого боута до тай-брейка; боуты наследуют
-    // её через Match.EffectivePisteId (docs/09 §3.2).
+    // Серия занимает площадку целиком, от первого боута до тай-брейка; боуты наследуют её через Match.EffectivePisteId
     public Guid? PisteId { get; set; }
 
     public DateTime? StartedAt { get; set; }

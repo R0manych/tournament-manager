@@ -32,3 +32,8 @@ app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
 app.Run();
+
+// Точка входа с top-level statements генерирует internal-класс `Program`, а
+// `WebApplicationFactory<Program>` в тестах требует доступный тип. Объявление ниже —
+// стандартный способ его открыть; на поведение приложения оно не влияет.
+public partial class Program;

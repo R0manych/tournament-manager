@@ -5,17 +5,10 @@ using Zettel.Infrastructure.Persistence;
 
 namespace Zettel.Api.Common;
 
-// Инварианты 53–56 (docs/09 §4) живут здесь, а не в контроллерах: назначение ристалища
-// приходит с трёх сторон — PATCH /matches/{id}, PATCH /encounters/{id} и перевод в
-// InProgress, — и разъехавшиеся проверки означали бы, что площадку можно занять дважды,
-// зайдя не с той стороны.
 public sealed record PisteError(int Status, string Title, string Detail);
 
 public static class PisteGuard
 {
-    // Назначение говорит, где бой пойдёт; для прошедшего это бессмысленно и переписывало бы
-    // историю (инвариант 55). Снятие назначения в терминальном статусе запрещено тем же
-    // правилом: инвариант 58 разрешает его только до терминального.
     public static bool IsTerminal(MatchStatus status) =>
         status is MatchStatus.Completed
             or MatchStatus.Cancelled
@@ -25,8 +18,6 @@ public static class PisteGuard
     public static async Task<PisteError?> ValidateMatchAssignmentAsync(
         TournamentDbContext db, Match match, Guid? pisteId, CancellationToken ct)
     {
-        // Инвариант 54: ристалище боута — это ристалище его серии, и записать его боуту
-        // напрямую нельзя, иначе боут сможет «уехать» с площадки своей серии.
         if (match.EncounterId is not null)
             return new(409, "Bout follows its encounter",
                 "A bout has no piste of its own; assign the piste to its encounter " +

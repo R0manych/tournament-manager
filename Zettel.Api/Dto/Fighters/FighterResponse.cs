@@ -5,4 +5,8 @@ public record FighterResponse(
     string FirstName,
     string LastName,
     string? Club,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    // Идентификаторы Hemagon (АР-18). Только на чтение: проставляются импортом,
+    // через CreateFighterRequest не редактируются.
+    string? HemagonId,
+    string? HemagonUsername);

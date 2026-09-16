@@ -1,8 +1,8 @@
 namespace Zettel.Domain.Entities;
 
-// Persisted group composition of a round-robin phase. ParticipantIds is ordered
-// (seed order within the group) and polymorphic: Fighter.Id or Team.Id depending
-// on Tournament.ParticipantKind — same convention as TournamentParticipant.
+/// <summary>
+/// Состав группы внутри группового этапа турнира.
+/// </summary>
 public class TournamentGroup
 {
     public Guid Id { get; set; }

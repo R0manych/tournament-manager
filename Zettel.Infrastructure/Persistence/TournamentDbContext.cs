@@ -25,11 +25,9 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
     public DbSet<TournamentGroup> TournamentGroups => Set<TournamentGroup>();
     public DbSet<MatchPlacement> MatchPlacements => Set<MatchPlacement>();
     public DbSet<Piste> Pistes => Set<Piste>();
-    //public DbSet<Document> Documents => Set<Document>();
 
     protected override void OnModelCreating(ModelBuilder m)
     {
-        // Tournament
         m.Entity<Tournament>(b =>
         {
             b.HasKey(t => t.Id);
@@ -51,6 +49,19 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
                     v => string.IsNullOrEmpty(v) ? null : JsonSerializer.Deserialize<TournamentFormat>(v, JsonOptions));
 
             b.Property(t => t.FormatYaml).HasColumnType("text");
+
+            // АР-18. Пара (турнир, номинация) Hemagon уникальна среди непустых: одна номинация
+            // импортируется не более чем в один турнир Zettel (инвариант 60).
+            b.Property(t => t.HemagonTournamentId).HasMaxLength(100);
+            b.Property(t => t.HemagonNominationId).HasMaxLength(100);
+
+            b.HasIndex(t => new { t.HemagonTournamentId, t.HemagonNominationId })
+                .IsUnique()
+                .HasFilter("\"HemagonTournamentId\" IS NOT NULL");
+
+            b.ToTable(t => t.HasCheckConstraint(
+                "CK_Tournament_HemagonPairComplete",
+                "(\"HemagonTournamentId\" IS NULL) = (\"HemagonNominationId\" IS NULL)"));
 
             b.HasMany(t => t.Participants)
                 .WithOne(p => p.Tournament)
@@ -81,14 +92,8 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
                 .WithOne(x => x.Tournament)
                 .HasForeignKey(x => x.TournamentId)
                 .OnDelete(DeleteBehavior.Cascade);
-
-            //b.HasMany(t => t.Documents)
-            //    .WithOne(d => d.Tournament)
-            //    .HasForeignKey(d => d.TournamentId)
-            //    .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // Fighter
         m.Entity<Fighter>(b =>
         {
             b.HasKey(f => f.Id);
@@ -96,10 +101,17 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.Property(f => f.LastName).IsRequired().HasMaxLength(100);
             b.Property(f => f.Club).HasMaxLength(200);
             b.Property(f => f.CreatedAt).HasColumnType("timestamp with time zone");
+
+            // АР-18. Один пользователь Hemagon — не более одного бойца (инвариант 59).
+            // Фильтр обязателен: без него уникальность легла бы на всю таблицу без пользы.
+            b.Property(f => f.HemagonId).HasMaxLength(24);
+            b.Property(f => f.HemagonUsername).HasMaxLength(100);
+
+            b.HasIndex(f => f.HemagonId)
+                .IsUnique()
+                .HasFilter("\"HemagonId\" IS NOT NULL");
         });
 
-        // TournamentParticipant — polymorphic; ParticipantId references Fighter or Team
-        // depending on Tournament.ParticipantKind. No FK enforced at DB level.
         m.Entity<TournamentParticipant>(b =>
         {
             b.HasKey(p => new { p.TournamentId, p.ParticipantId });
@@ -107,7 +119,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.Property(p => p.RegisteredAt).HasColumnType("timestamp with time zone");
         });
 
-        // Match
         m.Entity<Match>(b =>
         {
             b.HasKey(x => x.Id);
@@ -153,11 +164,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // SetNull, а не Restrict: удаление турнира каскадом сносит и встречи, и ристалища,
-            // и порядок этих каскадов в Postgres не задан — Restrict давал бы случайное падение
-            // по FK. Инвариант 57 всё равно не даёт удалить ристалище с незавершёнными
-            // назначениями; у завершённых при удалении площадки ссылка обнуляется — сама
-            // площадка, на которую она указывала, перестала существовать.
             b.HasOne(x => x.Piste)
                 .WithMany()
                 .HasForeignKey(x => x.PisteId)
@@ -187,7 +193,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             });
         });
 
-        // Exchange
         m.Entity<Exchange>(b =>
         {
             b.HasKey(e => e.Id);
@@ -198,7 +203,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasIndex(e => new { e.MatchId, e.RoundNumber });
         });
 
-        // Team
         m.Entity<Team>(b =>
         {
             b.HasKey(t => t.Id);
@@ -210,7 +214,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasIndex(t => new { t.TournamentId, t.Name }).IsUnique();
         });
 
-        // TeamMember
         m.Entity<TeamMember>(b =>
         {
             b.HasKey(tm => new { tm.TeamId, tm.FighterId });
@@ -229,7 +232,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasIndex(tm => new { tm.TeamId, tm.Position }).IsUnique();
         });
 
-        // Encounter
         m.Entity<Encounter>(b =>
         {
             b.HasKey(e => e.Id);
@@ -263,9 +265,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
                 "\"Participant1Id\" <> \"Participant2Id\""));
         });
 
-        // Piste — площадка турнира (docs/09, инварианты 52–58). Имя уникально внутри
-        // турнира по образцу команды: селектор ристалища подписан именем, и две «Ристалища 1»
-        // в одном списке организатор не различит.
         m.Entity<Piste>(b =>
         {
             b.HasKey(p => p.Id);
@@ -276,7 +275,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasIndex(p => new { p.TournamentId, p.OrderIndex });
         });
 
-        // TournamentGroup — ParticipantIds maps to uuid[] (ordered, polymorphic ids)
         m.Entity<TournamentGroup>(b =>
         {
             b.HasKey(g => g.Id);
@@ -287,10 +285,6 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasIndex(g => new { g.TournamentId, g.PhaseId, g.Label }).IsUnique();
         });
 
-        // MatchPlacement — one bracket cell holds at most one match, and a match sits in at
-        // most one cell (docs/08, invariant 43). Both are enforced by unique indexes rather
-        // than by application code, because the playoff generator relies on the 409 they
-        // produce for its idempotency.
         m.Entity<MatchPlacement>(b =>
         {
             b.HasKey(x => x.Id);
@@ -312,16 +306,5 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasIndex(x => new { x.TournamentId, x.PhaseId, x.RoundId, x.SlotIndex }).IsUnique();
             b.HasIndex(x => x.MatchId).IsUnique();
         });
-
-        // Document
-        //m.Entity<Document>(b =>
-        //{
-        //    b.HasKey(d => d.Id);
-        //    b.Property(d => d.FileName).IsRequired().HasMaxLength(255);
-        //    b.Property(d => d.ContentType).IsRequired().HasMaxLength(100);
-        //    b.Property(d => d.UploadedAt).HasColumnType("timestamp with time zone");
-
-        //    b.HasIndex(d => d.TournamentId);
-        //});
     }
 }

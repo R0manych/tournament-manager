@@ -27,7 +27,8 @@ public static class TournamentMappingExtensions
             t.DefaultTeamTargetScore, t.DefaultTeamBoutDurationSeconds,
             t.CreatedAt,
             t.Participants.Select(p => p.ToResponse(t.ParticipantKind, lookup)).ToList(),
-            t.Matches.Count);
+            t.Matches.Count,
+            t.HemagonTournamentId, t.HemagonNominationId);
 
     public static ParticipantResponse ToResponse(
         this TournamentParticipant p,

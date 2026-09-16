@@ -23,6 +23,12 @@ public class Tournament
     public int? DefaultTeamTargetScore { get; set; }
     public int? DefaultTeamBoutDurationSeconds { get; set; }
 
+    // Источник импорта в Hemagon (АР-18). Турнир Hemagon — контейнер номинаций, каждая из которых
+    // соответствует отдельному турниру Zettel, поэтому ключ — пара, а не один идентификатор.
+    // Заполнены оба или ни одного (инвариант 60).
+    public string? HemagonTournamentId { get; set; }
+    public string? HemagonNominationId { get; set; }
+
     public TournamentFormat? Format { get; set; }
     public string? FormatYaml { get; set; }
 

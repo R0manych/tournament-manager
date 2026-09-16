@@ -1,20 +1,26 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- xUnit v3 собирает тесты в самостоятельный исполняемый файл (Microsoft.Testing.Platform).
+         На .NET 10 SDK `dotnet test` работает с ним только с этим переключателем. -->
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
-    <PackageReference Include="coverlet.collector" Version="10.0.1">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <!-- Microsoft.NET.Test.Sdk и coverlet.collector убраны: они тянут VSTest-таргеты, а
+         xUnit v3 работает через Microsoft.Testing.Platform. Вместе они дают ошибку
+         «Testing with VSTest target is no longer supported» на .NET 10 SDK. -->
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.14.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.11" />
     <PackageReference Include="xunit.v3" Version="4.0.0" />
+    <!-- Явная ссылка на ту же версию EF, что и в Infrastructure: без неё в выходной каталог
+         тестов попадала 10.0.4 из транзитивных зависимостей, и хост падал на загрузке
+         Microsoft.EntityFrameworkCore.Relational 10.0.11. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.11" />
   </ItemGroup>
 
   <ItemGroup>
