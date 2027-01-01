@@ -117,6 +117,7 @@ public class TournamentDbContext(DbContextOptions<TournamentDbContext> options) 
             b.HasKey(p => new { p.TournamentId, p.ParticipantId });
             b.Property(p => p.Seed);
             b.Property(p => p.RegisteredAt).HasColumnType("timestamp with time zone");
+            b.Property(p => p.CheckedInAt).HasColumnType("timestamp with time zone");
         });
 
         m.Entity<Match>(b =>

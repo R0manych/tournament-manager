@@ -42,7 +42,7 @@ public static class TournamentMappingExtensions
                 p.ParticipantId, kind.ToString(),
                 info is null ? null : new FighterParticipantInfo(info.FirstName, info.LastName, info.Club),
                 null,
-                p.Seed, p.RegisteredAt);
+                p.Seed, p.RegisteredAt, p.CheckedInAt);
         }
 
         var team = lookup?.Teams.GetValueOrDefault(p.ParticipantId);
@@ -50,7 +50,7 @@ public static class TournamentMappingExtensions
             p.ParticipantId, kind.ToString(),
             null,
             team is null ? null : new TeamParticipantInfo(team.Name, team.Club, team.City),
-            p.Seed, p.RegisteredAt);
+            p.Seed, p.RegisteredAt, p.CheckedInAt);
     }
 }
 

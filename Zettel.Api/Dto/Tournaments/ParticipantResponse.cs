@@ -6,7 +6,9 @@ public record ParticipantResponse(
     FighterParticipantInfo? Fighter,
     TeamParticipantInfo? Team,
     int? Seed,
-    DateTime RegisteredAt);
+    DateTime RegisteredAt,
+    // Явка подтверждена (инвариант 66); null — заявлен, но не отмечен.
+    DateTime? CheckedInAt);
 
 public record FighterParticipantInfo(string FirstName, string LastName, string? Club);
 

@@ -171,7 +171,7 @@ public class TournamentsController(TournamentDbContext db) : ControllerBase
             response = new ParticipantResponse(
                 fighter.Id, ParticipantKind.Fighter.ToString(),
                 new FighterParticipantInfo(fighter.FirstName, fighter.LastName, fighter.Club),
-                null, req.Seed, DateTime.UtcNow);
+                null, req.Seed, DateTime.UtcNow, null);
         }
         else
         {
@@ -186,7 +186,7 @@ public class TournamentsController(TournamentDbContext db) : ControllerBase
                 team.Id, ParticipantKind.Team.ToString(),
                 null,
                 new TeamParticipantInfo(team.Name, team.Club, team.City),
-                req.Seed, DateTime.UtcNow);
+                req.Seed, DateTime.UtcNow, null);
         }
 
         var participant = new TournamentParticipant
@@ -216,6 +216,34 @@ public class TournamentsController(TournamentDbContext db) : ControllerBase
         if (participant is null) return NotFound();
 
         db.TournamentParticipants.Remove(participant);
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    // Явка — отдельный от регистрации факт (инвариант 66). PUT и DELETE идемпотентны:
+    // повторная отметка не сдвигает время первой, снятие неотмеченного — не ошибка.
+    // Статус турнира не проверяется: опоздавшего отмечают и после старта боёв.
+    [HttpPut("{id:guid}/participants/{participantId:guid}/check-in")]
+    public Task<IActionResult> CheckIn(Guid id, Guid participantId, CancellationToken ct) =>
+        SetCheckInAsync(id, participantId, checkedIn: true, ct);
+
+    [HttpDelete("{id:guid}/participants/{participantId:guid}/check-in")]
+    public Task<IActionResult> UndoCheckIn(Guid id, Guid participantId, CancellationToken ct) =>
+        SetCheckInAsync(id, participantId, checkedIn: false, ct);
+
+    private async Task<IActionResult> SetCheckInAsync(
+        Guid id, Guid participantId, bool checkedIn, CancellationToken ct)
+    {
+        var participant = await db.TournamentParticipants
+            .FirstOrDefaultAsync(p => p.TournamentId == id && p.ParticipantId == participantId, ct);
+
+        if (participant is null) return NotFound();
+
+        if (checkedIn)
+            participant.CheckedInAt ??= DateTime.UtcNow;
+        else
+            participant.CheckedInAt = null;
+
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
